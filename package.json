@@ -1,0 +1,10 @@
+{
+  "name": "pawdock",
+  "private": true,
+  "scripts": {
+    "mobile": "pnpm --filter mobile start",
+    "typecheck": "pnpm --filter mobile tsc --noEmit && pnpm --filter shared tsc --noEmit",
+    "lint": "pnpm --filter mobile lint",
+    "db:start": "supabase start --exclude studio,postgres-meta,logflare,vector,imgproxy,edge-runtime"
+  }
+}
