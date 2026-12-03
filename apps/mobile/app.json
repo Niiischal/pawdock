@@ -6,7 +6,6 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "app.pawdock.mobile"
@@ -27,7 +26,8 @@
           "photosPermission": "Pawdock uses your photos to add pet pictures and capture documents.",
           "cameraPermission": "Pawdock uses your camera to add pet pictures and capture documents."
         }
-      ]
+      ],
+      "expo-splash-screen"
     ],
     "scheme": "pawdock",
     "experiments": {

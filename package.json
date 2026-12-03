@@ -3,8 +3,13 @@
   "private": true,
   "scripts": {
     "mobile": "pnpm --filter mobile start",
-    "typecheck": "pnpm --filter mobile tsc --noEmit && pnpm --filter shared tsc --noEmit",
+    "typecheck": "pnpm --filter mobile typecheck && pnpm --filter shared tsc --noEmit",
     "lint": "pnpm --filter mobile lint",
-    "db:start": "supabase start --exclude studio,postgres-meta,logflare,vector,imgproxy,edge-runtime"
+    "test": "pnpm --filter mobile test",
+    "db:start": "supabase start --exclude studio,postgres-meta,logflare,vector,imgproxy,edge-runtime",
+    "db:reset": "supabase db reset",
+    "db:push": "supabase db push --remote",
+    "db:types": "supabase gen types typescript --remote > apps/mobile/src/lib/database.types.ts",
+    "db:test": "supabase test db"
   }
 }
