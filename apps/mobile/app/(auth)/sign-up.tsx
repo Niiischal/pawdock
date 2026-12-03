@@ -30,26 +30,14 @@ export default function SignUpScreen() {
       },
     });
 
+    setLoading(false);
     if (authError) {
-      setLoading(false);
       setError(authError.message);
       return;
     }
-
-    // create_household is called after sign-up. The handle_new_user trigger
-    // creates the profile; we then create the household via RPC.
-    const { error: hhError } = await supabase.rpc('create_household', {
-      p_name: `${name.trim()}'s home`,
-    });
-
-    setLoading(false);
-    if (hhError) {
-      setError(hhError.message);
-      return;
-    }
-
-    // AuthGate redirects to onboarding; navigate explicitly to add-pet
-    router.replace('/(onboarding)/add-pet');
+    // Session may not exist yet when email confirmation is on.
+    // AuthGate calls ensure_household() once a live session arrives,
+    // then routes to onboarding. Nothing more to do here.
   }
 
   return (

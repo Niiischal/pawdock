@@ -10,7 +10,7 @@
 
 begin;
 
-select plan(71);
+select plan(78);
 
 -- ============================================================
 -- Setup (runs as postgres / service role inside the transaction)
@@ -459,6 +459,45 @@ select is(current_user::text, 'authenticated', 'push_tokens: role is authenticat
 select is(
   (select count(*)::int from public.push_tokens where user_id = '00000000-0000-0000-0000-000000000001'),
   0, 'bob cannot read alice''s push tokens'
+);
+
+-- ============================================================
+-- 13. ensure_household — idempotent, never creates two households
+-- ============================================================
+
+-- 13a. Existing user (alice already has household H1).
+-- Calling ensure_household() twice must return the SAME household id both times
+-- and must not create a second household.
+select public.pgtap_set_auth('00000000-0000-0000-0000-000000000001'::uuid);
+select is(current_user::text, 'authenticated', 'ensure_household: role is authenticated (alice)');
+
+select is(
+  (select id from public.ensure_household()),
+  'aaaaaaaa-0000-0000-0000-000000000001'::uuid,
+  'ensure_household returns alice''s existing household on first call'
+);
+select is(
+  (select id from public.ensure_household()),
+  'aaaaaaaa-0000-0000-0000-000000000001'::uuid,
+  'ensure_household returns same household on second call (idempotent)'
+);
+select is(
+  (select count(*)::int from public.household_members where user_id = '00000000-0000-0000-0000-000000000001'),
+  1, 'alice still has exactly one household membership after two ensure_household calls'
+);
+
+-- 13b. Brand-new user (charlie has no household yet).
+-- ensure_household() must create exactly one household for charlie.
+select public.pgtap_set_auth('00000000-0000-0000-0000-000000000003'::uuid);
+select is(current_user::text, 'authenticated', 'ensure_household: role is authenticated (charlie, new user)');
+
+select lives_ok(
+  $$ select public.ensure_household() $$,
+  'ensure_household succeeds for a user with no household'
+);
+select is(
+  (select count(*)::int from public.household_members where user_id = '00000000-0000-0000-0000-000000000003'),
+  1, 'charlie has exactly one household after ensure_household'
 );
 
 -- ============================================================
