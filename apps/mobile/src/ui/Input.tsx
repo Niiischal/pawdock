@@ -34,7 +34,7 @@ export function Input({ label, error, hint, style, secureTextEntry, ...props }: 
             {
               height: buttonHeight,
               borderRadius: radius.md,
-              borderWidth: focused ? 1.5 : StyleSheet.hairlineWidth,
+              borderWidth: focused || error ? 1.5 : StyleSheet.hairlineWidth,
               borderColor: error ? colors.danger : focused ? colors.brand : colors.border,
               backgroundColor: colors.surfaceMuted,
               paddingHorizontal: spacing[4],

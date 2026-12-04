@@ -26,7 +26,7 @@ export default function SignUpScreen() {
   });
 
   async function onSubmit(data: SignUpForm) {
-    const { error: authError } = await supabase.auth.signUp({
+    const { data: authData, error: authError } = await supabase.auth.signUp({
       email: data.email,
       password: data.password,
       options: { data: { full_name: data.name.trim() } },
@@ -36,8 +36,14 @@ export default function SignUpScreen() {
       setError('root', { message: mapAuthError(authError.message) });
       return;
     }
-    // If email confirmation is on, navigate to check-email screen.
-    // AuthGate handles routing once a live session arrives.
+
+    if (authData.session) {
+      // Email confirmation is off — session is live. AuthGate will route to
+      // onboarding automatically via onAuthStateChange. Nothing to do here.
+      return;
+    }
+
+    // No session yet — email confirmation is required.
     router.replace('/(auth)/check-email');
   }
 
