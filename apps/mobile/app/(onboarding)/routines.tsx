@@ -11,8 +11,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Plus, X } from 'lucide-react-native';
+import { formatHMS } from '../../src/lib/timeFormat';
 import { useTheme } from '../../src/theme';
 import { Text, Button, Card } from '../../src/ui';
 import { useOnboardingStore } from '../../src/features/onboarding/onboardingStore';
@@ -23,7 +25,7 @@ import { RoutineTimeSchema } from '@pawdock/shared';
 
 // ─── Time helpers ─────────────────────────────────────────────────────────────
 
-/** "HH:MM:SS" → Date (today, local) */
+/** "HH:MM:SS" → Date (today, local) — used to seed the picker */
 function hmsToDate(hms: string): Date {
   const [h = 0, m = 0] = hms.split(':').map(Number);
   const d = new Date();
@@ -36,11 +38,6 @@ function dateToHms(date: Date): string {
   const h = String(date.getHours()).padStart(2, '0');
   const m = String(date.getMinutes()).padStart(2, '0');
   return `${h}:${m}:00`;
-}
-
-/** "HH:MM:SS" → locale-aware display string, e.g. "8:00 AM" or "08:00" */
-function formatTime(hms: string): string {
-  return hmsToDate(hms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 /** "HH:MM:SS" → total minutes since midnight */
@@ -75,6 +72,7 @@ type PickerTarget = {
 export default function RoutinesScreen() {
   const { colors, spacing, radius, shadow } = useTheme();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const store = useOnboardingStore();
   const [loading, setLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -232,6 +230,9 @@ export default function RoutinesScreen() {
 
     store.reset();
     setLoading(false);
+    // Invalidate so the Today screen and Pets list reflect the new pet immediately.
+    void queryClient.invalidateQueries({ queryKey: ['pets'] });
+    void queryClient.invalidateQueries({ queryKey: ['today_tasks'] });
     router.replace('/(tabs)/today');
   }
 
@@ -256,7 +257,7 @@ export default function RoutinesScreen() {
         </View>
 
         <Text variant="display" style={{ marginBottom: spacing[2] }}>
-          {petName}'s day
+          {petName}&apos;s day
         </Text>
         <Text variant="body" color="inkMuted" style={{ marginBottom: spacing[6] }}>
           We suggested a typical routine for a {species}. Tap a time to change it.
@@ -294,16 +295,16 @@ export default function RoutinesScreen() {
                         <TouchableOpacity
                           style={[styles.timeChip, { borderColor: colors.border, borderRadius: radius.sm }]}
                           onPress={() => openPicker(routine.id, idx)}
-                          accessibilityLabel={`${routine.title} time, ${formatTime(t)}, double-tap to change`}
+                          accessibilityLabel={`${routine.title} time, ${formatHMS(t)}, double-tap to change`}
                           accessibilityRole="button"
                         >
-                          <Text variant="caption">{formatTime(t)}</Text>
+                          <Text variant="caption">{formatHMS(t)}</Text>
                         </TouchableOpacity>
                         {routine.times.length > 1 && (
                           <TouchableOpacity
                             style={[styles.removeChip, { backgroundColor: colors.inkMuted }]}
                             onPress={() => store.removeRoutineTime(routine.id, idx)}
-                            accessibilityLabel={`Remove ${formatTime(t)} from ${routine.title}`}
+                            accessibilityLabel={`Remove ${formatHMS(t)} from ${routine.title}`}
                             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                           >
                             <X size={9} color={colors.surface} strokeWidth={2.5} />
@@ -335,7 +336,7 @@ export default function RoutinesScreen() {
           <View style={{ flex: 1 }}>
             <Text variant="label">Have a vaccination card?</Text>
             <Text variant="caption" color="inkMuted" style={{ marginTop: 4 }}>
-              Snap it and we'll set up the reminders.
+              Snap it and we&apos;ll set up the reminders.
             </Text>
           </View>
           <View style={[styles.snapBtn, { borderColor: colors.border, borderRadius: radius.sm }]}>

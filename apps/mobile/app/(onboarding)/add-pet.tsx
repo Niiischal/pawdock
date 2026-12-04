@@ -16,7 +16,7 @@ export default function AddPetScreen() {
   const router = useRouter();
   const store = useOnboardingStore();
 
-  const { control, handleSubmit, setValue, watch, formState: { errors } } = useForm<AddPetForm>({
+  const { control, handleSubmit, watch, formState: { errors } } = useForm<AddPetForm>({
     resolver: zodResolver(AddPetSchema),
     mode: 'onBlur',
     defaultValues: {

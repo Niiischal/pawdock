@@ -28,7 +28,8 @@
           "cameraPermission": "Pawdock uses your camera to add pet pictures and capture documents."
         }
       ],
-      "expo-splash-screen"
+      "expo-splash-screen",
+      "@react-native-community/datetimepicker"
     ],
     "scheme": "pawdock",
     "experiments": {
