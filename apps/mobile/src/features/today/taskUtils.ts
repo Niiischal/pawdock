@@ -1,7 +1,7 @@
 import { localDateInTz, nowInTz } from '../../lib/timeFormat';
 import type { TodayTask } from './useTodayTasks';
 
-export type TaskStatusResult = 'done' | 'overdue' | 'due-soon' | 'due' | 'not_tracked';
+export type TaskStatusResult = 'done' | 'overdue' | 'due-soon' | 'due';
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
 
@@ -11,87 +11,38 @@ function hmsMinutes(hms: string): number {
   return h * 60 + m;
 }
 
-/**
- * Parse a timestamptz string into { date: "YYYY-MM-DD", totalMinutes: number }
- * in the given IANA timezone.
- *
- * Uses Intl so it works correctly for any offset, including UTC+5:45.
- * Guards against the "24" midnight quirk from some hour12:false implementations.
- */
-function parseTimestampInTz(
-  ts: string,
-  timezone: string,
-): { date: string; totalMinutes: number } {
-  const d = new Date(ts);
-
-  const dateParts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone,
-    year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(d);
-  const y  = dateParts.find((p) => p.type === 'year')?.value  ?? '0000';
-  const mo = dateParts.find((p) => p.type === 'month')?.value ?? '01';
-  const dy = dateParts.find((p) => p.type === 'day')?.value   ?? '01';
-  const date = `${y}-${mo}-${dy}`;
-
-  const timeParts = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    hour: '2-digit', minute: '2-digit', hour12: false,
-  }).formatToParts(d);
-  // hour12:false can return "24" for midnight on some engines — normalise to 0
-  const rawH = Number(timeParts.find((p) => p.type === 'hour')?.value  ?? '0');
-  const rawM = Number(timeParts.find((p) => p.type === 'minute')?.value ?? '0');
-  const hours   = rawH === 24 ? 0 : rawH;
-  const minutes = rawM;
-
-  return { date, totalMinutes: hours * 60 + minutes };
-}
-
 // ─── taskStatus ───────────────────────────────────────────────────────────────
 
 /**
  * Determine the display status of a task.
  *
- * Rules (in order):
- * 1. done/skipped                                          → 'done'
- * 2. no scheduled_time                                     → 'due'
- * 3. Day-one suppression: routine created today AND
- *    scheduled_time < routine created_at wall-clock time   → 'not_tracked' (hidden, not counted)
- * 4. scheduled_time < now                                  → 'overdue'
- * 5. scheduled_time within the next 60 minutes             → 'due-soon'
- * 6. otherwise                                             → 'due'
+ * Day-one suppression is handled server-side in today_tasks SQL — the server
+ * never returns slots before the routine's creation wall-clock time on its
+ * creation date, so the client doesn't need to handle that case.
  *
- * @param task          needs status, scheduled_time, routine_created_at
+ * Rules (in order):
+ * 1. done/skipped                       → 'done'
+ * 2. no scheduled_time                  → 'due'
+ * 3. scheduled_time < now               → 'overdue'
+ * 4. scheduled_time within 60 minutes   → 'due-soon'
+ * 5. otherwise                          → 'due'
+ *
+ * @param task          needs status, scheduled_time
  * @param timezone      household IANA timezone (e.g. "Asia/Kathmandu")
  * @param nowOverride   { hours, minutes } in household tz — inject for tests
- * @param todayOverride "YYYY-MM-DD" in household tz — inject for tests
  */
 export function taskStatus(
-  task: Pick<TodayTask, 'status' | 'scheduled_time' | 'routine_created_at'>,
+  task: Pick<TodayTask, 'status' | 'scheduled_time'>,
   timezone: string = 'UTC',
   nowOverride?: { hours: number; minutes: number },
-  todayOverride?: string,
 ): TaskStatusResult {
   if (task.status === 'done' || task.status === 'skipped') return 'done';
   if (!task.scheduled_time) return 'due';
 
   const { hours: nowH, minutes: nowM } = nowOverride ?? nowInTz(timezone);
-  const nowMinutes  = nowH * 60 + nowM;
+  const nowMinutes   = nowH * 60 + nowM;
   const schedMinutes = hmsMinutes(task.scheduled_time);
 
-  // ── Day-one suppression ────────────────────────────────────────────────────
-  // A routine created today at 10:50 must not show 07:00/08:00 as overdue —
-  // those slots didn't exist when the routine was created.
-  if (task.routine_created_at) {
-    const today = todayOverride ?? localDateInTz(timezone);
-    const { date: createdDate, totalMinutes: createdMinutes } =
-      parseTimestampInTz(task.routine_created_at, timezone);
-
-    if (createdDate === today && schedMinutes < createdMinutes) {
-      return 'not_tracked'; // slot existed before the routine was created today
-    }
-  }
-
-  // ── Status ────────────────────────────────────────────────────────────────
   if (nowMinutes > schedMinutes)        return 'overdue';
   if (schedMinutes - nowMinutes <= 60)  return 'due-soon';
   return 'due';

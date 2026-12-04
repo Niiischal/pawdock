@@ -37,8 +37,7 @@ function taskKey(task: TodayTask, i: number): string {
   return `task-${i}`;
 }
 
-/** Sort: overdue first, then due-soon, then due, then done — within each group by time.
- *  not_tracked tasks are filtered out before this is called. */
+/** Sort: overdue first, then due-soon, then due, then done — within each group by time. */
 function sortTasks(tasks: TodayTask[], timezone: string): TodayTask[] {
   const order = (t: TodayTask) => {
     const s = taskStatus(t, timezone);
@@ -189,10 +188,11 @@ export default function TodayScreen() {
     new Map(rawTasks.map((t) => [t.pet_id, t.pet_name])).entries(),
   ).map(([id, name]) => ({ id: id!, name: name! }));
 
-  const filtered = (selectedPet
+  // Day-one suppression is handled server-side in today_tasks SQL — the server
+  // never returns slots before the routine's creation time on its creation date.
+  const filtered = selectedPet
     ? rawTasks.filter((t) => t.pet_id === selectedPet)
-    : rawTasks
-  ).filter((t) => taskStatus(t, timezone) !== 'not_tracked');
+    : rawTasks;
 
   // Sort: overdue first, then by time
   const tasks = sortTasks(filtered, timezone);
