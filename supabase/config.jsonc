@@ -100,7 +100,9 @@
     "email": {
       "enabled": true,
       "double_confirm_changes": true,
-      // Confirmations off for local dev — sign up goes straight through
+      // Set to true to test the email-confirmation flow locally.
+      // Confirmation emails are captured at http://127.0.0.1:54324 (Mailpit).
+      // After changing this, run: supabase stop && pnpm db:start
       "enable_confirmations": false,
       "secure_password_change": false,
       "max_frequency": "1s",

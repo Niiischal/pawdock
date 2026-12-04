@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View, ScrollView, Switch, StyleSheet, TouchableOpacity } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme';
 import { Text, Button, Card } from '../../src/ui';
@@ -107,8 +108,9 @@ export default function RoutinesScreen() {
   }
 
   return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }} edges={['top', 'bottom']}>
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.surface }}
+      style={{ flex: 1 }}
       contentContainerStyle={styles.container}
     >
       <View style={styles.header}>
@@ -184,6 +186,7 @@ export default function RoutinesScreen() {
         />
       </View>
     </ScrollView>
+    </SafeAreaView>
   );
 }
 
@@ -191,8 +194,8 @@ export default function RoutinesScreen() {
 const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
-    paddingHorizontal: 16,
-    paddingTop: 56,
+    paddingHorizontal: 24,
+    paddingTop: 24,
     paddingBottom: 40,
   },
   header: {

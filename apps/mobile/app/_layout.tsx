@@ -26,12 +26,17 @@ function AuthGate() {
   const { session, loading } = useSession();
   const segments = useSegments();
   const router = useRouter();
-  // Track which session ID we have already provisioned a household for,
-  // so we only call ensure_household once per session (not on every re-render).
+  // Track which session ID we have already provisioned a household for.
   const provisionedRef = useRef<string | null>(null);
+  // Guard: don't navigate until the root navigator has mounted at least once.
+  const mountedRef = useRef(false);
 
   useEffect(() => {
-    if (loading) return;
+    mountedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (loading || !mountedRef.current) return;
 
     const inAuth = segments[0] === '(auth)';
     const inOnboarding = segments[0] === '(onboarding)';
@@ -42,10 +47,10 @@ function AuthGate() {
       return;
     }
 
-    // Authenticated. Ensure the user has a household before routing.
     const sessionId = session.user.id;
     if (provisionedRef.current === sessionId) {
-      // Already provisioned this session — just enforce routing.
+      // Already provisioned — only redirect away from auth, never interrupt
+      // onboarding or tabs.
       if (inAuth) router.replace('/(tabs)/today');
       return;
     }
@@ -53,13 +58,13 @@ function AuthGate() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase.rpc as any)('ensure_household').then(({ error }: { error: { message: string } | null }) => {
       if (error) {
-        // Log but don't block the user — worst case they land on Today with no data.
         console.warn('ensure_household error:', error.message);
       }
       provisionedRef.current = sessionId;
 
-      // New user: no pets yet → go to onboarding. Returning user: go to tabs.
-      // We detect "new user" by checking whether the household has any pets.
+      // Only decide the initial route — never interrupt if already in tabs/onboarding.
+      if (inTabs || inOnboarding) return;
+
       supabase
         .from('household_members')
         .select('household_id')
@@ -78,15 +83,13 @@ function AuthGate() {
             .eq('household_id', membership.household_id)
             .eq('status', 'active')
             .then(({ count }) => {
-              if (!inTabs && !inOnboarding) {
-                router.replace(count === 0 ? '/(onboarding)/add-pet' : '/(tabs)/today');
-              } else if (inAuth) {
-                router.replace('/(tabs)/today');
-              }
+              router.replace(count === 0 ? '/(onboarding)/add-pet' : '/(tabs)/today');
             });
         });
     });
-  }, [session, loading, segments]);
+  // segments intentionally omitted: we only re-evaluate when session/loading changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, loading]);
 
   return null;
 }

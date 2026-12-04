@@ -1,4 +1,5 @@
 import { View, ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme';
 import { Text, Button, PawdockLogo } from '../../src/ui';
@@ -8,8 +9,9 @@ export default function WelcomeScreen() {
   const router = useRouter();
 
   return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }} edges={['top', 'bottom']}>
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.surface }}
+      style={{ flex: 1 }}
       contentContainerStyle={styles.container}
       keyboardShouldPersistTaps="handled"
     >
@@ -77,6 +79,7 @@ export default function WelcomeScreen() {
         </Text>
       </View>
     </ScrollView>
+    </SafeAreaView>
   );
 }
 
@@ -85,7 +88,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 56,
+    paddingTop: 24,
     paddingBottom: 40,
   },
   logoRow: {

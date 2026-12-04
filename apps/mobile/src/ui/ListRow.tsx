@@ -3,8 +3,11 @@ import { TouchableOpacity, TouchableOpacityProps, View } from 'react-native';
 import { useTheme } from '../theme';
 import { Text } from './Text';
 
+type ColorKey = 'ink' | 'inkMuted' | 'brand' | 'onBrand' | 'accent' | 'success' | 'warning' | 'danger';
+
 interface ListRowProps extends TouchableOpacityProps {
   title: string;
+  titleColor?: ColorKey;
   subtitle?: string;
   left?: React.ReactNode;
   right?: React.ReactNode;
@@ -13,6 +16,7 @@ interface ListRowProps extends TouchableOpacityProps {
 
 export function ListRow({
   title,
+  titleColor = 'ink',
   subtitle,
   left,
   right,
@@ -39,7 +43,7 @@ export function ListRow({
     >
       {left}
       <View style={{ flex: 1, gap: 2 }}>
-        <Text variant="body">{title}</Text>
+        <Text variant="body" color={titleColor}>{title}</Text>
         {subtitle && (
           <Text variant="caption" color="inkMuted">
             {subtitle}
