@@ -55,8 +55,9 @@ function AuthGate() {
       return;
     }
 
+    const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (supabase.rpc as any)('ensure_household').then(({ error }: { error: { message: string } | null }) => {
+    (supabase.rpc as any)('ensure_household', { p_timezone: deviceTimezone }).then(({ error }: { error: { message: string } | null }) => {
       if (error) {
         console.warn('ensure_household error:', error.message);
       }
