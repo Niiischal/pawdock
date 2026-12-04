@@ -97,7 +97,7 @@ The first person invited joins as **Admin** by default; later invitees as Member
 
 ---
 
-## Sprint 1 — Foundation (start here)
+## Sprint 1 — Foundation ✅ Done
 
 Goal: a person can sign up, get a household, add their first pet with a daily routine, and land on a working Today screen in light and dark mode, on both platforms.
 
@@ -108,13 +108,16 @@ Goal: a person can sign up, get a household, add their first pet with a daily ro
 | 3 | Supabase project config, typed client, `.env.example`, generated DB types | App connects to the dev project; no secrets committed |
 | 4 | Migrations: profiles, households, household_members, pets, care_routines, care_task_logs (see implementation notes) + helper functions + RLS + `updated_at` and immutability triggers + profile-on-signup trigger | `supabase db reset` runs clean; RLS tests pass for member, outsider and removed member |
 | 5 | Email sign up / sign in / sign out, session persistence | Restarting the app keeps you signed in |
-| 6 | `create_household` RPC (household + owner membership in one transaction), called automatically after sign-up | New user always has exactly one household with themselves as owner |
-| 7 | Onboarding: Welcome → Add pet (name, dog/cat, photo, breed, birthday) → Daily routines (presets per species, editable times, on/off) | Matches `Welcome`, `AddPet`, `Routines` screens; pet and routines saved |
+| 6 | `ensure_household` RPC (idempotent; household + owner membership in one transaction), called on every session start with device timezone | New user always has exactly one household with themselves as owner; timezone is set from device |
+| 7 | Onboarding: Welcome → Add pet (name, dog/cat, photo, breed, birthday) → Daily routines (presets per species, editable times, on/off, up to 3 times per routine) | Matches `Welcome`, `AddPet`, `Routines` screens; pet and routines saved |
 | 8 | Tab shell: Today, Pets, + (placeholder), Inbox (placeholder), Household (placeholder) | Matches tab bar in screens |
-| 9 | Today screen: today's tasks generated from routines, one-tap complete (logs who and when), progress bar, overdue/due/done states | Matches `Main` screen; completing on one device shows "Fed by …" on another after refresh |
+| 9 | Today screen: today's tasks generated from routines, one-tap complete (logs who and when), progress bar, overdue/due-soon/due/done states, day-one suppression, pet filter chips | Matches `Main` screen; completing on one device shows "Fed by …" on another after refresh |
 | 10 | Pets list + basic pet profile header | Matches `PetsList` and profile header |
 
 Out of scope for Sprint 1: invites, Inbox/share extension, AI, health records, notifications, payments. (Sprints 2–5 are listed in `docs/implementation-notes.md`.)
+
+**Before beta checklist (deferred from Sprint 1):**
+- [ ] Test on iPhone SE (small screen) — Today screen layout, chip row, task rows
 
 ---
 
@@ -125,3 +128,47 @@ Out of scope for Sprint 1: invites, Inbox/share extension, AI, health records, n
 - Ask before: adding a paid service, changing a locked decision, changing the data model in a way that breaks earlier migrations, or deleting files.
 - Never invent product behaviour that contradicts `docs/product-definition.md`; if it's unclear, ask.
 - Keep this file up to date when decisions change.
+
+### Start commands
+
+```bash
+pnpm db:start                        # start local Supabase (skips heavy services)
+pnpm --filter mobile start           # start Expo dev server
+pnpm --filter mobile ios             # open on iOS simulator
+pnpm typecheck && pnpm lint && pnpm test   # full check before committing
+```
+
+### Database workflow
+
+The app connects to **local Supabase** by default (`.env` points to `127.0.0.1`).
+
+- Always apply migrations locally first: `pnpm db:push` (or `supabase migration up`) then `pnpm db:test`.
+- Run RLS tests with `psql … -f supabase/tests/rls_test.sql` (the `pnpm db:test` command has a Docker mount issue on external drives; psql works fine).
+- Only push to the remote project (`supabase db push --remote`) when explicitly asked.
+- Regenerate types after any migration that changes the DB schema: `pnpm db:types`.
+
+### Key decisions made during Sprint 1
+
+**Household timezone**
+- `households.timezone` is an IANA string (default `'UTC'`).
+- `ensure_household(p_timezone)` accepts the device timezone on every session start. It sets the timezone for new households and backfills existing ones that still have `'UTC'`. It never overwrites a real timezone — a travelling member cannot shift the household schedule.
+- The app calls `ensure_household` with `Intl.DateTimeFormat().resolvedOptions().timeZone` in `_layout.tsx`.
+- All time comparisons (Today screen, task status) use the household timezone via `Intl.DateTimeFormat`.
+
+**Task status**
+`taskStatus()` in `src/features/today/taskUtils.ts` returns one of:
+- `'done'` — logged as done or skipped
+- `'overdue'` — scheduled time has passed
+- `'due-soon'` — scheduled within the next 60 minutes
+- `'due'` — scheduled later today
+- `'not_tracked'` — slot was before the routine's creation time on the creation day (day-one suppression). The Today screen filters these out entirely; they are not shown and do not count in progress.
+
+> **Sprint 2 note:** `not_tracked` lives only in the client. When adding push notifications, move the rule into `today_tasks` SQL so the server and client agree on which slots are visible.
+
+**Time formatting**
+All time display goes through `src/lib/timeFormat.ts`:
+- `formatHMS(hms)` — formats a `HH:MM:SS` string for display
+- `localDateInTz(tz)` — returns `'YYYY-MM-DD'` in the given IANA timezone
+- `nowInTz(tz)` — returns `{ hours, minutes }` in the given IANA timezone
+
+Never use `new Date().toISOString().slice(0, 10)` for the current date — it gives the UTC date, which is wrong for users east of UTC.
