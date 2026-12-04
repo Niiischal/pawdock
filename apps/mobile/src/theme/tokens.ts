@@ -63,39 +63,48 @@ export const typography = {
     "fontSize": 32,
     "lineHeight": 38,
     "fontWeight": "700" as const,
-    "fontFamily": "Figtree_700Bold"
+    "fontFamily": "Figtree_700Bold",
+    "maxFontSizeMultiplier": 1.3
   },
   "title": {
     "fontSize": 22,
     "lineHeight": 28,
     "fontWeight": "600" as const,
-    "fontFamily": "Figtree_600SemiBold"
+    "fontFamily": "Figtree_600SemiBold",
+    "maxFontSizeMultiplier": 1.3
   },
   "heading": {
     "fontSize": 17,
     "lineHeight": 24,
     "fontWeight": "600" as const,
-    "fontFamily": "Figtree_600SemiBold"
+    "fontFamily": "Figtree_600SemiBold",
+    "maxFontSizeMultiplier": 1.3
   },
   "body": {
-    "fontSize": 15,
-    "lineHeight": 22,
+    "fontSize": 17,
+    "lineHeight": 24,
     "fontWeight": "400" as const,
-    "fontFamily": "Figtree_400Regular"
+    "fontFamily": "Figtree_400Regular",
+    "maxFontSizeMultiplier": 1.3
   },
   "label": {
-    "fontSize": 13,
-    "lineHeight": 18,
-    "fontWeight": "500" as const,
-    "fontFamily": "Figtree_500Medium"
+    "fontSize": 15,
+    "lineHeight": 20,
+    "fontWeight": "600" as const,
+    "fontFamily": "Figtree_600SemiBold",
+    "maxFontSizeMultiplier": 1.3
   },
   "caption": {
-    "fontSize": 12,
-    "lineHeight": 16,
+    "fontSize": 13,
+    "lineHeight": 18,
     "fontWeight": "400" as const,
-    "fontFamily": "Figtree_400Regular"
+    "fontFamily": "Figtree_400Regular",
+    "maxFontSizeMultiplier": 1.3
   }
 } as const;
+
+// Button height token — used by Button component and any custom button-height elements.
+export const buttonHeight = 54;
 
 export const shadow = {
   sheet: { shadowColor: "#16201E", shadowOpacity: 0.1, shadowRadius: 24, shadowOffset: { width: 0, height: -4 }, elevation: 12 },

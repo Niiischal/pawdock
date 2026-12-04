@@ -10,11 +10,13 @@ interface TextProps extends RNTextProps {
   color?: ColorKey;
 }
 
-export function Text({ variant = 'body', color = 'ink', style, ...props }: TextProps) {
+export function Text({ variant = 'body', color = 'ink', style, maxFontSizeMultiplier, ...props }: TextProps) {
   const { colors, typography } = useTheme();
+  const { maxFontSizeMultiplier: tokenMax, ...textStyle } = typography[variant];
   return (
     <RNText
-      style={[typography[variant], { color: colors[color] }, style]}
+      maxFontSizeMultiplier={maxFontSizeMultiplier ?? tokenMax}
+      style={[textStyle, { color: colors[color] }, style]}
       {...props}
     />
   );

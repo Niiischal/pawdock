@@ -50,7 +50,8 @@ function AuthGate() {
       return;
     }
 
-    supabase.rpc('ensure_household').then(({ error }) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (supabase.rpc as any)('ensure_household').then(({ error }: { error: { message: string } | null }) => {
       if (error) {
         // Log but don't block the user — worst case they land on Today with no data.
         console.warn('ensure_household error:', error.message);

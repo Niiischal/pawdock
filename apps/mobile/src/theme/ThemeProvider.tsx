@@ -1,6 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import { useColorScheme } from 'react-native';
-import { colors, spacing, radius, typography, shadow } from './tokens';
+import { colors, spacing, radius, typography, shadow, buttonHeight } from './tokens';
 import type { ColorName } from './tokens';
 
 type ColorSet = { [K in ColorName]: string };
@@ -11,6 +11,7 @@ type Theme = {
   radius: typeof radius;
   typography: typeof typography;
   shadow: typeof shadow;
+  buttonHeight: typeof buttonHeight;
   isDark: boolean;
 };
 
@@ -25,6 +26,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     radius,
     typography,
     shadow,
+    buttonHeight,
     isDark,
   };
   return <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>;

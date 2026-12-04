@@ -1,8 +1,7 @@
-import { View, ScrollView, StyleSheet, Image } from 'react-native';
+import { View, ScrollView, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme';
-import { Text } from '../../src/ui';
-import { Button } from '../../src/ui';
+import { Text, Button, PawdockLogo } from '../../src/ui';
 
 export default function WelcomeScreen() {
   const { colors, spacing, radius } = useTheme();
@@ -16,14 +15,11 @@ export default function WelcomeScreen() {
     >
       {/* Logo */}
       <View style={styles.logoRow}>
-        <Image
-          source={require('../../assets/icon.png')}
-          style={{ width: 32, height: 32, borderRadius: 8 }}
-        />
+        <PawdockLogo height={32} />
         <Text variant="heading" style={{ marginLeft: spacing[2] }}>Pawdock</Text>
       </View>
 
-      {/* Preview cards */}
+      {/* Preview cards — flex: 1 so they fill space between logo and headline */}
       <View style={styles.previewGrid}>
         <View style={[styles.previewCard, { backgroundColor: colors.brandSoft, borderRadius: radius.lg }]}>
           <Text variant="label">Breakfast</Text>
@@ -48,7 +44,7 @@ export default function WelcomeScreen() {
       </View>
 
       {/* Headline */}
-      <View style={styles.headline}>
+      <View>
         <Text variant="display">
           Everything about your pet, shared by everyone who cares for them.
         </Text>
@@ -87,6 +83,7 @@ export default function WelcomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingTop: 56,
     paddingBottom: 40,
@@ -94,13 +91,14 @@ const styles = StyleSheet.create({
   logoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 24,
   },
   previewGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 12,
-    marginBottom: 32,
+    flex: 1,
+    alignContent: 'center',
+    marginVertical: 24,
   },
   previewCard: {
     flex: 1,
@@ -115,10 +113,7 @@ const styles = StyleSheet.create({
     minHeight: 70,
     justifyContent: 'center',
   },
-  headline: {
-    marginBottom: 32,
-  },
   actions: {
-    marginTop: 'auto',
+    paddingTop: 32,
   },
 });

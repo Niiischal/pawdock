@@ -41,7 +41,7 @@ export default function TabsLayout() {
         name="today"
         options={{
           title: 'Today',
-          tabBarIcon: ({ color, size }) => (
+          tabBarIcon: ({ color, size }: { color: string; size: number }) => (
             <CheckSquare size={size} color={color} strokeWidth={1.75} />
           ),
         }}
@@ -50,7 +50,7 @@ export default function TabsLayout() {
         name="pets"
         options={{
           title: 'Pets',
-          tabBarIcon: ({ color, size }) => (
+          tabBarIcon: ({ color, size }: { color: string; size: number }) => (
             <PawPrint size={size} color={color} strokeWidth={1.75} />
           ),
         }}
@@ -70,7 +70,7 @@ export default function TabsLayout() {
         name="inbox"
         options={{
           title: 'Inbox',
-          tabBarIcon: ({ color, size }) => (
+          tabBarIcon: ({ color, size }: { color: string; size: number }) => (
             <Inbox size={size} color={color} strokeWidth={1.75} />
           ),
         }}
@@ -79,7 +79,7 @@ export default function TabsLayout() {
         name="household"
         options={{
           title: 'Household',
-          tabBarIcon: ({ color, size }) => (
+          tabBarIcon: ({ color, size }: { color: string; size: number }) => (
             <Home size={size} color={color} strokeWidth={1.75} />
           ),
         }}

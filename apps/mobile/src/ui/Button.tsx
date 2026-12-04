@@ -27,11 +27,11 @@ export function Button({
   style,
   ...props
 }: ButtonProps) {
-  const { colors, radius, spacing } = useTheme();
+  const { colors, radius, spacing, buttonHeight } = useTheme();
 
   const styles = StyleSheet.create({
     base: {
-      height: 50,
+      height: buttonHeight,
       borderRadius: radius.md,
       alignItems: 'center',
       justifyContent: 'center',
@@ -43,8 +43,8 @@ export function Button({
     },
     primary: { backgroundColor: colors.brand },
     secondary: {
-      backgroundColor: colors.brandSoft,
-      borderWidth: StyleSheet.hairlineWidth,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
       borderColor: colors.border,
     },
     ghost: { backgroundColor: 'transparent' },

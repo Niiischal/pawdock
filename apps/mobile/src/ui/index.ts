@@ -5,3 +5,4 @@ export { Input } from './Input';
 export { Chip } from './Chip';
 export { Avatar } from './Avatar';
 export { ListRow } from './ListRow';
+export { PawdockLogo } from './PawdockLogo';
