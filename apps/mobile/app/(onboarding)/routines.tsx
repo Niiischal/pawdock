@@ -23,7 +23,7 @@ import { RoutineTimeSchema } from '@pawdock/shared';
 
 // ─── Time helpers ─────────────────────────────────────────────────────────────
 
-/** "HH:MM:SS" → Date object (today's date, local time) */
+/** "HH:MM:SS" → Date (today, local) */
 function hmsToDate(hms: string): Date {
   const [h = 0, m = 0] = hms.split(':').map(Number);
   const d = new Date();
@@ -38,90 +38,134 @@ function dateToHms(date: Date): string {
   return `${h}:${m}:00`;
 }
 
-/** "HH:MM:SS" → display string respecting system 12/24h preference.
- *  We detect 12h by checking whether Intl formats include "AM"/"PM". */
+/** "HH:MM:SS" → locale-aware display string, e.g. "8:00 AM" or "08:00" */
 function formatTime(hms: string): string {
-  const date = hmsToDate(hms);
-  return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return hmsToDate(hms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
-/** "HH:MM:SS" → long label for accessibility e.g. "8:00 AM" */
-function formatTimeA11y(hms: string): string {
-  const date = hmsToDate(hms);
-  return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+/** "HH:MM:SS" → total minutes since midnight */
+function hmsToMinutes(hms: string): number {
+  const [h = 0, m = 0] = hms.split(':').map(Number);
+  return h * 60 + m;
+}
+
+/** Validate a proposed set of times for a routine.
+ *  Returns an error string, or null if valid. */
+function validateTimes(times: string[]): string | null {
+  if (times.length <= 1) return null;
+  // Sort by minutes, check adjacent gaps
+  const minutes = [...times.map(hmsToMinutes)].sort((a, b) => a - b);
+  for (let i = 1; i < minutes.length; i++) {
+    const gap = (minutes[i] ?? 0) - (minutes[i - 1] ?? 0);
+    if (gap === 0) return 'You already have a time at that slot';
+    if (gap < 30) return 'Times need to be at least 30 minutes apart';
+  }
+  return null;
 }
 
 // ─── Picker state ─────────────────────────────────────────────────────────────
 
 type PickerTarget = {
   routineId: string;
-  timeIndex: number;
-  /** true = we're adding a new slot, false = editing existing */
-  isNew: boolean;
+  timeIndex: number; // -1 = adding new
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function RoutinesScreen() {
-  const { colors, spacing, radius } = useTheme();
+  const { colors, spacing, radius, shadow } = useTheme();
   const router = useRouter();
   const store = useOnboardingStore();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // Picker visibility
+  // Picker
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
-  // Staged value while the picker is open (iOS spinner updates continuously)
   const [pickerDate, setPickerDate] = useState<Date>(new Date());
+  const [pickerError, setPickerError] = useState<string | null>(null);
 
   const petName = store.petName || 'your pet';
   const species = store.petSpecies ?? 'dog';
 
+  const isPickerOpen = pickerTarget !== null;
+  const pickerRoutine = pickerTarget
+    ? store.routines.find((r) => r.id === pickerTarget.routineId) ?? null
+    : null;
+  const isAddingNew = pickerTarget?.timeIndex === -1;
+
   // ─── Open picker ────────────────────────────────────────────────────────────
 
-  function openPicker(routineId: string, timeIndex: number, isNew: boolean) {
+  function openPicker(routineId: string, timeIndex: number) {
     const routine = store.routines.find((r) => r.id === routineId);
     if (!routine) return;
-    // Seed picker with existing time (for new slot: seed from the last time)
-    const seedHms = isNew
-      ? (routine.times[routine.times.length - 1] ?? '09:00:00')
-      : (routine.times[timeIndex] ?? '09:00:00');
+    // Seed: for a new slot use the last existing time; for edit use that slot's time
+    const seedHms =
+      timeIndex === -1
+        ? (routine.times[routine.times.length - 1] ?? '09:00:00')
+        : (routine.times[timeIndex] ?? '09:00:00');
     setPickerDate(hmsToDate(seedHms));
-    setPickerTarget({ routineId, timeIndex, isNew });
+    setPickerError(null);
+    setPickerTarget({ routineId, timeIndex });
   }
 
-  // ─── Confirm chosen time ────────────────────────────────────────────────────
+  function closePicker() {
+    setPickerTarget(null);
+    setPickerError(null);
+  }
+
+  // ─── Confirm / remove ───────────────────────────────────────────────────────
 
   function confirmTime(date: Date) {
-    if (!pickerTarget) return;
+    if (!pickerTarget || !pickerRoutine) return;
+
     const hms = dateToHms(date);
-    // Validate with RoutineTimeSchema before saving
-    const result = RoutineTimeSchema.safeParse(hms.slice(0, 5)); // "HH:MM"
-    if (!result.success) return; // shouldn't happen with a picker, but be safe
-    if (pickerTarget.isNew) {
-      store.addRoutineTime(pickerTarget.routineId, hms);
+    // RoutineTimeSchema validates "HH:MM" format
+    const schemaResult = RoutineTimeSchema.safeParse(hms.slice(0, 5));
+    if (!schemaResult.success) return; // picker always produces valid format
+
+    // Build the candidate times array for validation
+    let candidateTimes: string[];
+    if (isAddingNew) {
+      candidateTimes = [...pickerRoutine.times, hms];
     } else {
-      store.setRoutineTime(pickerTarget.routineId, pickerTarget.timeIndex, hms);
+      candidateTimes = pickerRoutine.times.map((t, i) =>
+        i === pickerTarget.timeIndex ? hms : t,
+      );
     }
-    setPickerTarget(null);
+
+    const err = validateTimes(candidateTimes);
+    if (err) {
+      setPickerError(err);
+      return;
+    }
+
+    // Apply change and sort in one write
+    const sorted = [...candidateTimes].sort();
+    store.setRoutines(
+      store.routines.map((r) =>
+        r.id === pickerTarget.routineId ? { ...r, times: sorted } : r,
+      ),
+    );
+
+    closePicker();
   }
 
-  // ─── Android: change fires immediately ──────────────────────────────────────
+  // ─── Android: change fires immediately, dialog self-dismisses ───────────────
 
   function onAndroidChange(_event: DateTimePickerEvent, date?: Date) {
-    setPickerTarget(null); // dialog dismissed
+    setPickerTarget(null);
     if (date) confirmTime(date);
   }
 
   // ─── Save & continue ────────────────────────────────────────────────────────
 
   async function handleContinue() {
-    setError(null);
+    setSubmitError(null);
     setLoading(true);
 
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
-      setError('Not signed in.');
+      setSubmitError('Not signed in.');
       setLoading(false);
       return;
     }
@@ -135,7 +179,7 @@ export default function RoutinesScreen() {
       .single();
 
     if (memberErr || !memberships) {
-      setError('Could not find your household.');
+      setSubmitError('Could not find your household.');
       setLoading(false);
       return;
     }
@@ -163,7 +207,7 @@ export default function RoutinesScreen() {
       .single();
 
     if (petErr || !pet) {
-      setError(petErr?.message ?? 'Could not save pet.');
+      setSubmitError(petErr?.message ?? 'Could not save pet.');
       setLoading(false);
       return;
     }
@@ -193,10 +237,6 @@ export default function RoutinesScreen() {
 
   // ─── Render ─────────────────────────────────────────────────────────────────
 
-  const pickerRoutine = pickerTarget
-    ? store.routines.find((r) => r.id === pickerTarget.routineId)
-    : null;
-
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }} edges={['top', 'bottom']}>
       <ScrollView
@@ -222,9 +262,9 @@ export default function RoutinesScreen() {
           We suggested a typical routine for a {species}. Tap a time to change it.
         </Text>
 
-        {error && (
-          <View style={[styles.errorBox, { backgroundColor: colors.dangerSoft, borderRadius: 12 }]}>
-            <Text variant="caption" color="danger">{error}</Text>
+        {submitError && (
+          <View style={[styles.errorBox, { backgroundColor: colors.dangerSoft, borderRadius: radius.md }]}>
+            <Text variant="caption" color="danger">{submitError}</Text>
           </View>
         )}
 
@@ -234,55 +274,57 @@ export default function RoutinesScreen() {
               {i > 0 && (
                 <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginHorizontal: spacing[4] }} />
               )}
-              <View style={[styles.routineRow, { paddingHorizontal: spacing[4], paddingVertical: spacing[3] }]}>
-                <Text variant="body" style={{ flex: 1 }}>{routine.title}</Text>
-
-                {/* Time chips — one per slot */}
-                <View style={styles.chipsRow}>
-                  {routine.times.map((t, idx) => (
-                    <View key={idx} style={styles.chipWrap}>
-                      <TouchableOpacity
-                        style={[styles.timeChip, { borderColor: colors.border, borderRadius: 8 }]}
-                        onPress={() => openPicker(routine.id, idx, false)}
-                        accessibilityLabel={`${routine.title} time, ${formatTimeA11y(t)}, double-tap to change`}
-                        accessibilityRole="button"
-                      >
-                        <Text variant="caption">{formatTime(t)}</Text>
-                      </TouchableOpacity>
-                      {/* Remove button — only when there are 2+ times */}
-                      {routine.times.length > 1 && (
-                        <TouchableOpacity
-                          style={styles.removeChip}
-                          onPress={() => store.removeRoutineTime(routine.id, idx)}
-                          accessibilityLabel={`Remove ${formatTimeA11y(t)} from ${routine.title}`}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <X size={10} color={colors.inkMuted} strokeWidth={2} />
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  ))}
-
-                  {/* Add a second time — only show when fewer than 3 times and routine is enabled */}
-                  {routine.enabled && routine.times.length < 3 && (
-                    <TouchableOpacity
-                      style={[styles.addChip, { borderColor: colors.brand, borderRadius: 8 }]}
-                      onPress={() => openPicker(routine.id, routine.times.length, true)}
-                      accessibilityLabel={`Add another time for ${routine.title}`}
-                      accessibilityRole="button"
-                    >
-                      <Plus size={12} color={colors.brand} strokeWidth={2} />
-                    </TouchableOpacity>
-                  )}
+              <View style={[styles.routineBlock, { paddingHorizontal: spacing[4] }]}>
+                {/* Line 1: name + switch */}
+                <View style={styles.routineLine1}>
+                  <Text variant="body" style={{ flex: 1 }}>{routine.title}</Text>
+                  <Switch
+                    value={routine.enabled}
+                    onValueChange={() => store.toggleRoutine(routine.id)}
+                    trackColor={{ false: colors.border, true: colors.brand }}
+                    thumbColor={colors.surface}
+                  />
                 </View>
 
-                <Switch
-                  value={routine.enabled}
-                  onValueChange={() => store.toggleRoutine(routine.id)}
-                  trackColor={{ false: colors.border, true: colors.brand }}
-                  thumbColor={colors.surface}
-                  style={{ marginLeft: spacing[2] }}
-                />
+                {/* Line 2: chips — only when enabled */}
+                {routine.enabled && (
+                  <View style={styles.chipsRow}>
+                    {routine.times.map((t, idx) => (
+                      <View key={idx} style={styles.chipWrap}>
+                        <TouchableOpacity
+                          style={[styles.timeChip, { borderColor: colors.border, borderRadius: radius.sm }]}
+                          onPress={() => openPicker(routine.id, idx)}
+                          accessibilityLabel={`${routine.title} time, ${formatTime(t)}, double-tap to change`}
+                          accessibilityRole="button"
+                        >
+                          <Text variant="caption">{formatTime(t)}</Text>
+                        </TouchableOpacity>
+                        {routine.times.length > 1 && (
+                          <TouchableOpacity
+                            style={[styles.removeChip, { backgroundColor: colors.inkMuted }]}
+                            onPress={() => store.removeRoutineTime(routine.id, idx)}
+                            accessibilityLabel={`Remove ${formatTime(t)} from ${routine.title}`}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          >
+                            <X size={9} color={colors.surface} strokeWidth={2.5} />
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    ))}
+
+                    {/* "+" chip — only when < 3 times */}
+                    {routine.times.length < 3 && (
+                      <TouchableOpacity
+                        style={[styles.addChip, { borderColor: colors.brand, borderRadius: radius.sm }]}
+                        onPress={() => openPicker(routine.id, -1)}
+                        accessibilityLabel={`Add another time for ${routine.title}`}
+                        accessibilityRole="button"
+                      >
+                        <Plus size={14} color={colors.brand} strokeWidth={2} />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
               </View>
             </View>
           ))}
@@ -296,7 +338,7 @@ export default function RoutinesScreen() {
               Snap it and we'll set up the reminders.
             </Text>
           </View>
-          <View style={[styles.snapBtn, { borderColor: colors.border, borderRadius: 8 }]}>
+          <View style={[styles.snapBtn, { borderColor: colors.border, borderRadius: radius.sm }]}>
             <Text variant="caption" color="brand">Snap</Text>
           </View>
         </Card>
@@ -312,38 +354,35 @@ export default function RoutinesScreen() {
         </View>
       </ScrollView>
 
-      {/* ─── Android: render picker inline when visible ─────────────────────── */}
-      {Platform.OS === 'android' && pickerTarget && (
+      {/* ─── Android: render picker inline ──────────────────────────────────── */}
+      {Platform.OS === 'android' && isPickerOpen && (
         <DateTimePicker
           mode="time"
           value={pickerDate}
-          is24Hour={false}
           onChange={onAndroidChange}
         />
       )}
 
-      {/* ─── iOS: bottom sheet with spinner ─────────────────────────────────── */}
+      {/* ─── iOS: bottom sheet ──────────────────────────────────────────────── */}
       {Platform.OS === 'ios' && (
         <Modal
-          visible={pickerTarget !== null}
+          visible={isPickerOpen}
           transparent
           animationType="slide"
-          onRequestClose={() => setPickerTarget(null)}
+          onRequestClose={closePicker}
         >
-          <Pressable style={styles.sheetBackdrop} onPress={() => setPickerTarget(null)} />
-          <View style={[styles.sheet, { backgroundColor: colors.surface }]}>
-            {/* Sheet header */}
+          <Pressable style={styles.sheetBackdrop} onPress={closePicker} />
+          <View style={[styles.sheet, shadow.sheet, { backgroundColor: colors.surface }]}>
+            {/* Header */}
             <View style={[styles.sheetHeader, { borderBottomColor: colors.border }]}>
               <TouchableOpacity
-                onPress={() => setPickerTarget(null)}
+                onPress={closePicker}
                 accessibilityLabel="Cancel"
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <Text variant="body" color="inkMuted">Cancel</Text>
               </TouchableOpacity>
-              <Text variant="label">
-                {pickerRoutine?.title ?? 'Set time'}
-              </Text>
+              <Text variant="label">{pickerRoutine?.title ?? 'Set time'}</Text>
               <TouchableOpacity
                 onPress={() => confirmTime(pickerDate)}
                 accessibilityLabel="Done"
@@ -352,15 +391,27 @@ export default function RoutinesScreen() {
                 <Text variant="body" color="brand">Done</Text>
               </TouchableOpacity>
             </View>
+
+            {/* Validation error */}
+            {pickerError && (
+              <View style={[styles.pickerError, { backgroundColor: colors.dangerSoft }]}>
+                <Text variant="caption" color="danger">{pickerError}</Text>
+              </View>
+            )}
+
             <DateTimePicker
               mode="time"
               value={pickerDate}
               display="spinner"
               onChange={(_event: DateTimePickerEvent, date?: Date) => {
-                if (date) setPickerDate(date);
+                if (date) {
+                  setPickerDate(date);
+                  setPickerError(null); // clear error as user adjusts
+                }
               }}
               style={{ height: 200 }}
             />
+
           </View>
         </Modal>
       )}
@@ -384,43 +435,48 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 16,
   },
-  routineRow: {
+  // Two-line routine block
+  routineBlock: {
+    paddingVertical: 14,
+  },
+  routineLine1: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 52,
+    minHeight: 32,
   },
   chipsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
+    marginTop: 10,
   },
   chipWrap: {
     position: 'relative',
   },
   timeChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderWidth: StyleSheet.hairlineWidth,
   },
   removeChip: {
     position: 'absolute',
-    top: -5,
-    right: -5,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: '#00000022',
+    top: -6,
+    right: -6,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
   addChip: {
-    width: 28,
-    height: 28,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderWidth: 1,
     borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   snapBtn: {
     paddingHorizontal: 14,
@@ -441,12 +497,7 @@ const styles = StyleSheet.create({
   sheet: {
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    paddingBottom: 34, // safe area bottom
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 8,
+    paddingBottom: 34,
   },
   sheetHeader: {
     flexDirection: 'row',
@@ -455,5 +506,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  pickerError: {
+    marginHorizontal: 20,
+    marginTop: 12,
+    padding: 10,
+    borderRadius: 8,
   },
 });
