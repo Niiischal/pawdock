@@ -13,6 +13,7 @@ import { useTheme } from '../../src/theme';
 import { Text, Avatar } from '../../src/ui';
 import {
   useHousehold,
+  useCurrentUserId,
   useTodayTasks,
   useLogCareTask,
   type TodayTask,
@@ -36,14 +37,15 @@ function taskKey(task: TodayTask, i: number): string {
   return `task-${i}`;
 }
 
-/** Sort: overdue first, then due-soon, then due, then done — within each group by time */
+/** Sort: overdue first, then due-soon, then due, then done — within each group by time.
+ *  not_tracked tasks are filtered out before this is called. */
 function sortTasks(tasks: TodayTask[], timezone: string): TodayTask[] {
   const order = (t: TodayTask) => {
     const s = taskStatus(t, timezone);
-    if (s === 'overdue') return 0;
+    if (s === 'overdue')  return 0;
     if (s === 'due-soon') return 1;
-    if (s === 'due') return 2;
-    return 3;
+    if (s === 'due')      return 2;
+    return 3; // done
   };
   return [...tasks].sort((a, b) => {
     const oa = order(a), ob = order(b);
@@ -57,11 +59,12 @@ interface TaskRowProps {
   task: TodayTask;
   timezone: string;
   occurrenceDate: string;
+  currentUserId: string | null | undefined;
   onComplete: (task: TodayTask) => void;
   completing: boolean;
 }
 
-function TaskRow({ task, timezone, occurrenceDate, onComplete, completing }: TaskRowProps) {
+function TaskRow({ task, timezone, occurrenceDate, currentUserId, onComplete, completing }: TaskRowProps) {
   const { colors, spacing, radius } = useTheme();
   const state = taskStatus(task, timezone);
   const isDone = state === 'done';
@@ -73,26 +76,29 @@ function TaskRow({ task, timezone, occurrenceDate, onComplete, completing }: Tas
 
   // ── Subtitle ──────────────────────────────────────────────────────────────
   // Format: "Pet name · <context>"
-  // done   → "Snow · Walked by Nischal, 7:10am"  (inkMuted)
-  // overdue→ "Snow · Overdue, was due 7:00am"     (danger)
-  // due-soon → "Snow · 7:00am"                    (warning/amber)
-  // due    → "Snow · 6:00pm"                      (inkMuted)
+  // done     → "Snow · 7:05 · Walked by you, 11:40"   (inkMuted)
+  // overdue  → "Snow · Overdue, was due 7:00"          (danger)
+  // due-soon → "Snow · 7:00"                           (warning/amber)
+  // due      → "Snow · 6:00pm"                        (inkMuted)
   let subtitleText = '';
   let subtitleColor: 'danger' | 'warning' | 'inkMuted' = 'inkMuted';
 
   if (isDone) {
+    const scheduledPart = timeStr ? `${timeStr} · ` : '';
     if (task.logged_by_name) {
       const verb = kindVerb(task.kind);
-      // First name only; "me" means the current user → "you"
-      const who = task.logged_by_name === 'me'
+      const isMe = currentUserId != null && task.logged_by_id === currentUserId;
+      const who = isMe
         ? 'you'
         : (task.logged_by_name.split(' ')[0] ?? task.logged_by_name);
       const when = task.logged_at
         ? `, ${new Date(task.logged_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
         : '';
-      subtitleText = `${task.pet_name} · ${verb} by ${who}${when}`;
+      subtitleText = `${task.pet_name} · ${scheduledPart}${verb} by ${who}${when}`;
     } else {
-      subtitleText = task.pet_name ?? '';
+      subtitleText = timeStr
+        ? `${task.pet_name} · ${timeStr}`
+        : (task.pet_name ?? '');
     }
     subtitleColor = 'inkMuted';
   } else if (state === 'overdue') {
@@ -145,7 +151,8 @@ function TaskRow({ task, timezone, occurrenceDate, onComplete, completing }: Tas
           styles.completeBtn,
           {
             borderRadius: radius.full,
-            borderColor: isDone ? colors.brand : colors.border,
+            borderColor: isDone ? colors.brand : colors.borderStrong,
+            borderWidth: isDone ? 0 : 2,
             backgroundColor: isDone ? colors.brand : 'transparent',
           },
         ]}
@@ -160,6 +167,7 @@ function TaskRow({ task, timezone, occurrenceDate, onComplete, completing }: Tas
 export default function TodayScreen() {
   const { colors, spacing } = useTheme();
   const { data: household } = useHousehold();
+  const { data: currentUserId } = useCurrentUserId();
   const timezone = household?.timezone ?? 'UTC';
   const { data: rawTasks = [], isLoading, refetch } = useTodayTasks(household?.id, timezone);
   const { mutate: logTask, isPending: completing } = useLogCareTask(household?.id, timezone);
@@ -181,9 +189,10 @@ export default function TodayScreen() {
     new Map(rawTasks.map((t) => [t.pet_id, t.pet_name])).entries(),
   ).map(([id, name]) => ({ id: id!, name: name! }));
 
-  const filtered = selectedPet
+  const filtered = (selectedPet
     ? rawTasks.filter((t) => t.pet_id === selectedPet)
-    : rawTasks;
+    : rawTasks
+  ).filter((t) => taskStatus(t, timezone) !== 'not_tracked');
 
   // Sort: overdue first, then by time
   const tasks = sortTasks(filtered, timezone);
@@ -192,12 +201,17 @@ export default function TodayScreen() {
   const total = tasks.length;
   const progress = total > 0 ? doneCount / total : 0;
 
-  const headline =
-    pets.length === 0
-      ? 'What your pets need'
-      : pets.length === 1
-      ? `What ${pets[0]!.name} needs`
-      : `What ${pets.map((p) => p.name).join(' and ')} need`;
+  const selectedPetName = selectedPet
+    ? (pets.find((p) => p.id === selectedPet)?.name ?? null)
+    : null;
+
+  const headline = selectedPetName
+    ? `What ${selectedPetName} needs`
+    : pets.length === 0 || pets.length >= 3
+    ? 'What your pets need'
+    : pets.length === 1
+    ? `What ${pets[0]!.name} needs`
+    : `What ${pets[0]!.name} and ${pets[1]!.name} need`;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.surfaceMuted }} edges={['top']}>
@@ -209,7 +223,7 @@ export default function TodayScreen() {
         <Text variant="caption" color="inkMuted" style={{ marginTop: spacing[4] }}>
           {formatDay()}
         </Text>
-        <Text variant="display" style={{ marginBottom: spacing[4] }}>
+        <Text variant="title" style={{ marginBottom: spacing[4] }}>
           {headline}
         </Text>
 
@@ -221,16 +235,14 @@ export default function TodayScreen() {
               style={[
                 styles.chip,
                 {
-                  backgroundColor: selectedPet === null ? colors.ink : colors.surface,
-                  borderColor: colors.border,
+                  backgroundColor: selectedPet === null ? colors.brandSoft : colors.surface,
+                  borderColor: selectedPet === null ? colors.brand : colors.border,
+                  borderWidth: selectedPet === null ? 1.5 : 1,
                   borderRadius: 999,
                 },
               ]}
             >
-              <Text
-                variant="caption"
-                style={selectedPet === null ? { color: colors.surface } : undefined}
-              >
+              <Text variant="caption" color={selectedPet === null ? 'ink' : 'inkMuted'}>
                 All pets
               </Text>
             </TouchableOpacity>
@@ -241,8 +253,9 @@ export default function TodayScreen() {
                 style={[
                   styles.chip,
                   {
-                    backgroundColor: colors.surface,
+                    backgroundColor: selectedPet === p.id ? colors.brandSoft : colors.surface,
                     borderColor: selectedPet === p.id ? colors.brand : colors.border,
+                    borderWidth: selectedPet === p.id ? 1.5 : 1,
                     borderRadius: 999,
                     marginLeft: 8,
                     flexDirection: 'row',
@@ -251,8 +264,8 @@ export default function TodayScreen() {
                   },
                 ]}
               >
-                <Avatar name={p.name} size={20} />
-                <Text variant="caption">{p.name}</Text>
+                <Avatar name={p.name} size={24} />
+                <Text variant="caption" color={selectedPet === p.id ? 'ink' : 'inkMuted'}>{p.name}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -289,6 +302,7 @@ export default function TodayScreen() {
                 task={task}
                 timezone={timezone}
                 occurrenceDate={occurrenceDate}
+                currentUserId={currentUserId}
                 completing={completing}
                 onComplete={(t) => logTask({ task: t })}
               />
@@ -302,13 +316,13 @@ export default function TodayScreen() {
 
 const styles = StyleSheet.create({
   container: {
-    flexGrow: 1,
     paddingBottom: 32,
   },
   chip: {
+    height: 36,
     paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   progressHeader: {
     flexDirection: 'row',
@@ -330,7 +344,6 @@ const styles = StyleSheet.create({
   completeBtn: {
     width: 32,
     height: 32,
-    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },

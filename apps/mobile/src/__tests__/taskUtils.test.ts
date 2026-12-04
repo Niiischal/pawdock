@@ -63,8 +63,8 @@ describe('taskStatus — basic rules at 11:14 KTM, no routine_created_at', () =>
 //   routine_created_at = '2026-12-04T05:05:00Z'
 //
 // At 11:14 KTM:
-//   - 07:00, 07:02, 07:05, 08:00: ALL before 10:50 → suppress (return 'due')
-//   - 10:49: 1 min before creation → suppress ('due')
+//   - 07:00, 07:02, 07:05, 08:00: ALL before 10:50 → not_tracked (hidden)
+//   - 10:49: 1 min before creation → not_tracked
 //   - 10:50: exactly at creation → not suppressed; 10:50 < 11:14 → 'overdue'
 //   - 11:00: after creation; 11:00 < 11:14 → 'overdue'
 //   - 18:00: after creation; 18:00 > 11:14 → 'due'
@@ -74,20 +74,20 @@ describe('taskStatus — day-one suppression, created 10:50 KTM, clock 11:14', (
   const createdAt = '2026-12-04T05:05:00Z';
   const now = { hours: 11, minutes: 14 };
 
-  it('07:00 → "due" (before creation, suppressed)', () =>
-    expect(taskStatus(makeTask(null, '07:00:00', createdAt), TZ, now, TODAY)).toBe('due'));
+  it('07:00 → "not_tracked" (before creation, hidden)', () =>
+    expect(taskStatus(makeTask(null, '07:00:00', createdAt), TZ, now, TODAY)).toBe('not_tracked'));
 
-  it('07:02 → "due" (before creation, suppressed)', () =>
-    expect(taskStatus(makeTask(null, '07:02:00', createdAt), TZ, now, TODAY)).toBe('due'));
+  it('07:02 → "not_tracked" (before creation, hidden)', () =>
+    expect(taskStatus(makeTask(null, '07:02:00', createdAt), TZ, now, TODAY)).toBe('not_tracked'));
 
-  it('07:05 → "due" (before creation, suppressed)', () =>
-    expect(taskStatus(makeTask(null, '07:05:00', createdAt), TZ, now, TODAY)).toBe('due'));
+  it('07:05 → "not_tracked" (before creation, hidden)', () =>
+    expect(taskStatus(makeTask(null, '07:05:00', createdAt), TZ, now, TODAY)).toBe('not_tracked'));
 
-  it('08:00 → "due" (before creation, suppressed)', () =>
-    expect(taskStatus(makeTask(null, '08:00:00', createdAt), TZ, now, TODAY)).toBe('due'));
+  it('08:00 → "not_tracked" (before creation, hidden)', () =>
+    expect(taskStatus(makeTask(null, '08:00:00', createdAt), TZ, now, TODAY)).toBe('not_tracked'));
 
-  it('10:49 → "due" (1 min before creation, suppressed)', () =>
-    expect(taskStatus(makeTask(null, '10:49:00', createdAt), TZ, now, TODAY)).toBe('due'));
+  it('10:49 → "not_tracked" (1 min before creation, hidden)', () =>
+    expect(taskStatus(makeTask(null, '10:49:00', createdAt), TZ, now, TODAY)).toBe('not_tracked'));
 
   it('10:50 → "overdue" (at creation time, not suppressed; now > 10:50)', () =>
     expect(taskStatus(makeTask(null, '10:50:00', createdAt), TZ, now, TODAY)).toBe('overdue'));
@@ -121,6 +121,42 @@ describe('taskStatus — day-one suppression, created 10:50 KTM, clock 11:14', (
 
   it('"done" is never affected by suppression', () =>
     expect(taskStatus(makeTask('done', '07:00:00', createdAt), TZ, now, TODAY)).toBe('done'));
+});
+
+// ─── taskStatus — day-one suppression, created 11:50 KTM, clock 11:51 ────────
+//
+// Routine created at 11:50 KTM on 2026-12-04:
+//   KTM is UTC+5:45, so 11:50 KTM = 06:05 UTC
+//   routine_created_at = '2026-12-04T06:05:00Z'
+//
+// At 11:51 KTM:
+//   - 07:00: before creation time → not_tracked (hidden)
+//   - 08:00: before creation time → not_tracked (hidden)
+//   - 11:50: exactly at creation; 11:50 < 11:51 → 'overdue'
+//   - 18:00: after creation; 18:00 > 11:51 → 'due'
+//   - yesterday creation → 07:00 is 'overdue' (no suppression, different day)
+
+describe('taskStatus — day-one suppression, created 11:50 KTM, clock 11:51', () => {
+  // 11:50 KTM = 2026-12-04T06:05:00Z  (11:50 - 5:45 = 06:05 UTC)
+  const createdAt = '2026-12-04T06:05:00Z';
+  const now = { hours: 11, minutes: 51 };
+
+  it('07:00 → "not_tracked" (before creation, hidden)', () =>
+    expect(taskStatus(makeTask(null, '07:00:00', createdAt), TZ, now, TODAY)).toBe('not_tracked'));
+
+  it('08:00 → "not_tracked" (before creation, hidden)', () =>
+    expect(taskStatus(makeTask(null, '08:00:00', createdAt), TZ, now, TODAY)).toBe('not_tracked'));
+
+  it('11:50 → "overdue" (exactly at creation, 1 min ago)', () =>
+    expect(taskStatus(makeTask(null, '11:50:00', createdAt), TZ, now, TODAY)).toBe('overdue'));
+
+  it('18:00 → "due" (after creation, later today)', () =>
+    expect(taskStatus(makeTask(null, '18:00:00', createdAt), TZ, now, TODAY)).toBe('due'));
+
+  it('routine created yesterday (11:50 KTM Dec 3): 07:00 is "overdue" — no suppression', () => {
+    const yesterday = '2026-12-03T06:05:00Z'; // 11:50 KTM on Dec 3
+    expect(taskStatus(makeTask(null, '07:00:00', yesterday), TZ, now, TODAY)).toBe('overdue');
+  });
 });
 
 // ─── overdueLabel ─────────────────────────────────────────────────────────────

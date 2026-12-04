@@ -1,7 +1,7 @@
 import { localDateInTz, nowInTz } from '../../lib/timeFormat';
 import type { TodayTask } from './useTodayTasks';
 
-export type TaskStatusResult = 'done' | 'overdue' | 'due-soon' | 'due';
+export type TaskStatusResult = 'done' | 'overdue' | 'due-soon' | 'due' | 'not_tracked';
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
 
@@ -55,7 +55,7 @@ function parseTimestampInTz(
  * 1. done/skipped                                          → 'done'
  * 2. no scheduled_time                                     → 'due'
  * 3. Day-one suppression: routine created today AND
- *    scheduled_time < routine created_at wall-clock time   → 'due'  (hide as overdue)
+ *    scheduled_time < routine created_at wall-clock time   → 'not_tracked' (hidden, not counted)
  * 4. scheduled_time < now                                  → 'overdue'
  * 5. scheduled_time within the next 60 minutes             → 'due-soon'
  * 6. otherwise                                             → 'due'
@@ -87,7 +87,7 @@ export function taskStatus(
       parseTimestampInTz(task.routine_created_at, timezone);
 
     if (createdDate === today && schedMinutes < createdMinutes) {
-      return 'due'; // suppress: slot was before routine creation time
+      return 'not_tracked'; // slot existed before the routine was created today
     }
   }
 
