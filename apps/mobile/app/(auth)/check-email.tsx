@@ -1,4 +1,4 @@
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Mail } from 'lucide-react-native';
@@ -33,7 +33,6 @@ export default function CheckEmailScreen() {
           onPress={() => {
             // On iOS this opens the Mail app chooser; on Android opens mail intent
             // We use Linking here rather than importing expo-linking to keep it simple
-            const { Linking } = require('react-native');
             Linking.openURL('message://').catch(() =>
               Linking.openURL('mailto:').catch(() => {}),
             );

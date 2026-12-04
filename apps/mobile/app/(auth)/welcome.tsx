@@ -75,7 +75,7 @@ export default function WelcomeScreen() {
           color="inkMuted"
           style={{ marginTop: spacing[4], textAlign: 'center' }}
         >
-          Joining someone's household? Open their invite link instead.
+          Joining someone&apos;s household? Open their invite link instead.
         </Text>
       </View>
     </ScrollView>

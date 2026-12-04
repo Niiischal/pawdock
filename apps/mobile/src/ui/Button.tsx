@@ -4,7 +4,6 @@ import {
   TouchableOpacityProps,
   ActivityIndicator,
   StyleSheet,
-  View,
 } from 'react-native';
 import { useTheme } from '../theme';
 import { Text } from './Text';

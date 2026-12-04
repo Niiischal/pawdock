@@ -113,7 +113,7 @@ export default function SignInScreen() {
 
         <TouchableOpacity onPress={() => router.push('/(auth)/sign-up')} style={styles.switchLink}>
           <Text variant="caption" color="inkMuted">
-            Don't have an account?{' '}
+            Don&apos;t have an account?{' '}
             <Text variant="caption" color="brand">Get started</Text>
           </Text>
         </TouchableOpacity>

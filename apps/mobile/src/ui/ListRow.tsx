@@ -20,7 +20,7 @@ export function ListRow({
   subtitle,
   left,
   right,
-  showChevron = false,
+  showChevron: _showChevron = false,
   style,
   ...props
 }: ListRowProps) {
