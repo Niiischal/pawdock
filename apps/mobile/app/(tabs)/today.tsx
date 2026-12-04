@@ -17,7 +17,8 @@ import {
   useLogCareTask,
   type TodayTask,
 } from '../../src/features/today/useTodayTasks';
-import { taskStatus } from '../../src/features/today/taskUtils';
+import { taskStatus, overdueLabel, kindVerb } from '../../src/features/today/taskUtils';
+import { formatHMS, localDateInTz } from '../../src/lib/timeFormat';
 
 function formatDay(): string {
   return new Date().toLocaleDateString('en-US', {
@@ -27,32 +28,85 @@ function formatDay(): string {
   });
 }
 
-function formatTime(hms: string | null | undefined): string {
-  if (!hms) return '';
-  const [h, m] = hms.split(':').map(Number);
-  const ampm = h >= 12 ? 'pm' : 'am';
-  const hour = h % 12 || 12;
-  return `${hour}:${String(m).padStart(2, '0')}${ampm}`;
+/** Stable per-task key: routine_id + scheduled_time covers multiple slots per routine */
+function taskKey(task: TodayTask, i: number): string {
+  if (task.routine_id && task.scheduled_time) {
+    return `${task.routine_id}:${task.scheduled_time}`;
+  }
+  return `task-${i}`;
 }
 
+/** Sort: overdue first, then due-soon, then due, then done — within each group by time */
+function sortTasks(tasks: TodayTask[], timezone: string): TodayTask[] {
+  const order = (t: TodayTask) => {
+    const s = taskStatus(t, timezone);
+    if (s === 'overdue') return 0;
+    if (s === 'due-soon') return 1;
+    if (s === 'due') return 2;
+    return 3;
+  };
+  return [...tasks].sort((a, b) => {
+    const oa = order(a), ob = order(b);
+    if (oa !== ob) return oa - ob;
+    // Within same group: sort by scheduled_time ascending
+    return (a.scheduled_time ?? '').localeCompare(b.scheduled_time ?? '');
+  });
+}
 
 interface TaskRowProps {
   task: TodayTask;
+  timezone: string;
+  occurrenceDate: string;
   onComplete: (task: TodayTask) => void;
   completing: boolean;
 }
 
-function TaskRow({ task, onComplete, completing }: TaskRowProps) {
+function TaskRow({ task, timezone, occurrenceDate, onComplete, completing }: TaskRowProps) {
   const { colors, spacing, radius } = useTheme();
-  const state = taskStatus(task);
+  const state = taskStatus(task, timezone);
   const isDone = state === 'done';
 
-  const rowBg =
-    state === 'overdue'
-      ? colors.dangerSoft
-      : colors.surfaceRaised;
-  const borderColor =
-    state === 'overdue' ? colors.danger : colors.border;
+  const rowBg = state === 'overdue' ? colors.dangerSoft : colors.surfaceRaised;
+  const borderColor = state === 'overdue' ? colors.danger : colors.border;
+
+  const timeStr = task.scheduled_time ? formatHMS(task.scheduled_time) : '';
+
+  // ── Subtitle ──────────────────────────────────────────────────────────────
+  // Format: "Pet name · <context>"
+  // done   → "Snow · Walked by Nischal, 7:10am"  (inkMuted)
+  // overdue→ "Snow · Overdue, was due 7:00am"     (danger)
+  // due-soon → "Snow · 7:00am"                    (warning/amber)
+  // due    → "Snow · 6:00pm"                      (inkMuted)
+  let subtitleText = '';
+  let subtitleColor: 'danger' | 'warning' | 'inkMuted' = 'inkMuted';
+
+  if (isDone) {
+    if (task.logged_by_name) {
+      const verb = kindVerb(task.kind);
+      // First name only; "me" means the current user → "you"
+      const who = task.logged_by_name === 'me'
+        ? 'you'
+        : (task.logged_by_name.split(' ')[0] ?? task.logged_by_name);
+      const when = task.logged_at
+        ? `, ${new Date(task.logged_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+        : '';
+      subtitleText = `${task.pet_name} · ${verb} by ${who}${when}`;
+    } else {
+      subtitleText = task.pet_name ?? '';
+    }
+    subtitleColor = 'inkMuted';
+  } else if (state === 'overdue') {
+    const label = overdueLabel(task.scheduled_time, occurrenceDate, timezone, formatHMS);
+    subtitleText = `${task.pet_name} · ${label}`;
+    subtitleColor = 'danger';
+  } else if (state === 'due-soon') {
+    subtitleText = timeStr ? `${task.pet_name} · ${timeStr}` : (task.pet_name ?? '');
+    subtitleColor = 'warning';
+  } else {
+    // due (not soon)
+    subtitleText = timeStr ? `${task.pet_name} · ${timeStr}` : (task.pet_name ?? '');
+    subtitleColor = 'inkMuted';
+  }
 
   return (
     <View
@@ -69,10 +123,7 @@ function TaskRow({ task, onComplete, completing }: TaskRowProps) {
         },
       ]}
     >
-      <Avatar
-        name={task.pet_name ?? '?'}
-        size={36}
-      />
+      <Avatar name={task.pet_name ?? '?'} size={36} />
       <View style={{ flex: 1, marginLeft: spacing[3] }}>
         <Text
           variant="body"
@@ -80,23 +131,11 @@ function TaskRow({ task, onComplete, completing }: TaskRowProps) {
         >
           {task.title}
         </Text>
-        {isDone && task.logged_by_name ? (
-          <Text variant="caption" color="inkMuted">
-            {task.pet_name} · {task.logged_by_name === 'me' ? 'Fed by you' : `Fed by ${task.logged_by_name}`}
-            {task.logged_at
-              ? `, ${new Date(task.logged_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
-              : ''}
+        {subtitleText ? (
+          <Text variant="caption" color={subtitleColor}>
+            {subtitleText}
           </Text>
-        ) : state === 'overdue' ? (
-          <Text variant="caption" color="danger">
-            {task.pet_name} · Overdue since yesterday
-          </Text>
-        ) : (
-          <Text variant="caption" color={state === 'due' ? 'warning' : 'inkMuted'}>
-            {task.pet_name}
-            {task.scheduled_time ? ` · Due ${formatTime(task.scheduled_time)}` : ''}
-          </Text>
-        )}
+        ) : null}
       </View>
 
       <Pressable
@@ -121,10 +160,15 @@ function TaskRow({ task, onComplete, completing }: TaskRowProps) {
 export default function TodayScreen() {
   const { colors, spacing } = useTheme();
   const { data: household } = useHousehold();
-  const { data: tasks = [], isLoading, refetch } = useTodayTasks(household?.id);
-  const { mutate: logTask, isPending: completing } = useLogCareTask(household?.id);
+  const timezone = household?.timezone ?? 'UTC';
+  const { data: rawTasks = [], isLoading, refetch } = useTodayTasks(household?.id, timezone);
+  const { mutate: logTask, isPending: completing } = useLogCareTask(household?.id, timezone);
   const [selectedPet, setSelectedPet] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  // The occurrence_date for all tasks on this screen is today in household tz.
+  // We pass it down so overdueLabel can compare correctly.
+  const occurrenceDate = localDateInTz(timezone);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -134,22 +178,25 @@ export default function TodayScreen() {
 
   // Unique pets for filter chips
   const pets = Array.from(
-    new Map(tasks.map((t) => [t.pet_id, t.pet_name])).entries(),
+    new Map(rawTasks.map((t) => [t.pet_id, t.pet_name])).entries(),
   ).map(([id, name]) => ({ id: id!, name: name! }));
 
   const filtered = selectedPet
-    ? tasks.filter((t) => t.pet_id === selectedPet)
-    : tasks;
+    ? rawTasks.filter((t) => t.pet_id === selectedPet)
+    : rawTasks;
 
-  const doneCount = filtered.filter((t) => t.status === 'done' || t.status === 'skipped').length;
-  const total = filtered.length;
+  // Sort: overdue first, then by time
+  const tasks = sortTasks(filtered, timezone);
+
+  const doneCount = tasks.filter((t) => t.status === 'done' || t.status === 'skipped').length;
+  const total = tasks.length;
   const progress = total > 0 ? doneCount / total : 0;
 
   const headline =
     pets.length === 0
-      ? "What your pets need"
+      ? 'What your pets need'
       : pets.length === 1
-      ? `What ${pets[0].name} needs`
+      ? `What ${pets[0]!.name} needs`
       : `What ${pets.map((p) => p.name).join(' and ')} need`;
 
   return (
@@ -180,8 +227,10 @@ export default function TodayScreen() {
                 },
               ]}
             >
-              <Text variant="caption" color={selectedPet === null ? 'onBrand' : 'ink'}
-                style={selectedPet === null ? { color: colors.surface } : undefined}>
+              <Text
+                variant="caption"
+                style={selectedPet === null ? { color: colors.surface } : undefined}
+              >
                 All pets
               </Text>
             </TouchableOpacity>
@@ -192,7 +241,7 @@ export default function TodayScreen() {
                 style={[
                   styles.chip,
                   {
-                    backgroundColor: selectedPet === p.id ? colors.surface : colors.surface,
+                    backgroundColor: colors.surface,
                     borderColor: selectedPet === p.id ? colors.brand : colors.border,
                     borderRadius: 999,
                     marginLeft: 8,
@@ -229,15 +278,17 @@ export default function TodayScreen() {
             <Text variant="body" color="inkMuted" style={{ textAlign: 'center', marginTop: 32 }}>
               Loading…
             </Text>
-          ) : filtered.length === 0 ? (
+          ) : tasks.length === 0 ? (
             <Text variant="body" color="inkMuted" style={{ textAlign: 'center', marginTop: 32 }}>
               No tasks for today.
             </Text>
           ) : (
-            filtered.map((task, i) => (
+            tasks.map((task, i) => (
               <TaskRow
-                key={task.routine_id ?? `task-${i}`}
+                key={taskKey(task, i)}
                 task={task}
+                timezone={timezone}
+                occurrenceDate={occurrenceDate}
                 completing={completing}
                 onComplete={(t) => logTask({ task: t })}
               />

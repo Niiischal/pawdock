@@ -628,6 +628,24 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      ensure_household: {
+        Args: { p_name?: string }
+        Returns: {
+          created_at: string
+          created_by: string
+          currency_code: string
+          id: string
+          name: string
+          timezone: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "households"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       has_household_role: {
         Args: { p_household_id: string; p_roles: string[] }
         Returns: boolean
@@ -703,6 +721,7 @@ export type Database = {
         logged_by_name: string | null
         logged_at: string | null
         log_id: string | null
+        routine_created_at: string | null
       }
     }
   }
