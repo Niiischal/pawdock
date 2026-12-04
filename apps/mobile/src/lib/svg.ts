@@ -1,7 +1,16 @@
 // Re-exports react-native-svg components with FC-compatible types for React 19.
-// react-native-svg ships class-based components whose constructor signatures
-// are incompatible with @types/react@19's JSXElementConstructor until the
-// library ships updated types.
+//
+// WHY: react-native-svg ≤15.16.2 ships class-based components whose constructor
+// only accepts `props`, not `context`. @types/react@19 tightened JSXElementConstructor
+// to require `new(props, context)`, so TypeScript rejects the classes as valid JSX.
+// This is a known upstream bug: https://github.com/software-mansion/react-native-svg/issues/2518
+//
+// The `as unknown as FC<Props>` casts are intentional — they are fully typed at the
+// boundary (input = library prop types, output = FC) and isolated to this one file.
+// Module augmentation won't help because TypeScript resolves the library's .ts source
+// directly under moduleResolution: bundler.
+//
+// TODO: remove these casts once react-native-svg ships React 19-compatible types.
 import type { FC, PropsWithChildren } from 'react';
 import type {
   SvgProps,
