@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider, useTheme } from '../src/theme';
 import { useSession } from '../src/features/auth/useSession';
 import { supabase } from '../src/lib/supabase';
+import { consumePendingInviteToken } from './invite/[token]';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -57,11 +58,19 @@ function AuthGate() {
 
     const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (supabase.rpc as any)('ensure_household', { p_timezone: deviceTimezone }).then(({ error }: { error: { message: string } | null }) => {
+    (supabase.rpc as any)('ensure_household', { p_timezone: deviceTimezone }).then(async ({ error }: { error: { message: string } | null }) => {
       if (error) {
         console.warn('ensure_household error:', error.message);
       }
       provisionedRef.current = sessionId;
+
+      // Check for a pending invite token saved before sign-in.
+      const pendingToken = await consumePendingInviteToken();
+      if (pendingToken) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        router.replace(`/invite/${pendingToken}` as any);
+        return;
+      }
 
       // Only decide the initial route — never interrupt if already in tabs/onboarding.
       if (inTabs || inOnboarding) return;

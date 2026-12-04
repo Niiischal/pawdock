@@ -2,6 +2,8 @@ import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
 import { CheckSquare, PawPrint, Inbox, Home, Plus } from 'lucide-react-native';
 import { useTheme } from '../../src/theme';
+import { useHousehold } from '../../src/features/today/useTodayTasks';
+import { useRealtimeSync } from '../../src/features/today/useRealtimeSync';
 
 function AddButton() {
   const { colors } = useTheme();
@@ -22,6 +24,8 @@ function AddButton() {
 
 export default function TabsLayout() {
   const { colors } = useTheme();
+  const { data: household } = useHousehold();
+  useRealtimeSync(household?.id ?? null);
 
   return (
     <Tabs
